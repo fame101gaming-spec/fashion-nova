@@ -1,0 +1,15 @@
+Seeding Demo E-Commerce Data...
+prisma:error SASL: SCRAM-SERVER-FIRST-MESSAGE: client password must be a string
+Error: SASL: SCRAM-SERVER-FIRST-MESSAGE: client password must be a string
+    at /home/silentshell/Desktop/Development Folder/evaluation_project/node_modules/pg-pool/index.js:45:11
+    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    at async PrismaPgAdapter.performIO (/home/silentshell/Desktop/Development Folder/evaluation_project/node_modules/@prisma/adapter-pg/dist/index.js:652:22)
+    at async PrismaPgAdapter.queryRaw (/home/silentshell/Desktop/Development Folder/evaluation_project/node_modules/@prisma/adapter-pg/dist/index.js:602:30)
+    at async e.interpretNode (/home/silentshell/Desktop/Development Folder/evaluation_project/node_modules/@prisma/client-engine-runtime/src/interpreter/query-interpreter.ts:186:26)
+    at async e.interpretNode (/home/silentshell/Desktop/Development Folder/evaluation_project/node_modules/@prisma/client-engine-runtime/src/interpreter/query-interpreter.ts:213:41)
+    at async e.interpretNode (/home/silentshell/Desktop/Development Folder/evaluation_project/node_modules/@prisma/client-engine-runtime/src/interpreter/query-interpreter.ts:272:41)
+    at async e.run (/home/silentshell/Desktop/Development Folder/evaluation_project/node_modules/@prisma/client-engine-runtime/src/interpreter/query-interpreter.ts:94:23)
+    at async e.execute (/home/silentshell/Desktop/Development Folder/evaluation_project/node_modules/@prisma/client/src/runtime/core/engines/client/LocalExecutor.ts:81:12)
+    at async jt.request (/home/silentshell/Desktop/Development Folder/evaluation_project/node_modules/@prisma/client/src/runtime/core/engines/client/ClientEngine.ts:492:22) {
+  clientVersion: '7.5.0'
+}

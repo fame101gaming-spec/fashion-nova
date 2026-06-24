@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "ChatMessage" ADD COLUMN IF NOT EXISTS "messageType" TEXT NOT NULL DEFAULT 'text';
+ALTER TABLE "ChatMessage" ADD COLUMN IF NOT EXISTS "imageUrl" TEXT;

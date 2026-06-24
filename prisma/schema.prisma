@@ -1,0 +1,359 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+}
+
+// Global admin-configurable settings (singleton — always 1 row with id='main')
+model SystemConfig {
+  id             String  @id @default("main")
+  referralBonus  Decimal @default(10)   // $ reward given to new user who registers via invitation code
+  /** Single code admin shares with all new customers; can be regenerated. Also accepts any member's personal invitationCode. */
+  globalInviteCode             String  @default("")
+  /** Normal (non-training) users with balance >= this see only products priced above highBalanceMinProductPrice. Evaluation commission uses app rules (General 0.5%, Premium 20%). */
+  highBalanceThreshold         Decimal @default(500)
+  highBalanceMinProductPrice     Decimal @default(200)
+  highBalanceCommissionPercent Decimal @default(5)
+  /** Normal-tier users (balance below highBalanceThreshold) only see products priced within [normalMinProductPrice, normalMaxProductPrice]. Keeps the evaluation catalogue at approachable prices instead of randomly surfacing large-ticket products. */
+  normalMinProductPrice        Decimal @default(50)
+  normalMaxProductPrice        Decimal @default(400)
+  /**
+   * High-balance random General tasks: max product price is min(balance − ε, this cap).
+   * Stops one-off wallet spikes from surfacing unlimited ticket sizes; tune per business (e.g. 25000).
+   */
+  highBalanceGeneralMaxProductPrice Decimal @default(25000)
+}
+
+// Framework Models
+model ConstitutionMetadata {
+  id               String   @id @default(uuid())
+  version          String
+  ratifiedDate     DateTime
+  lastAmendedDate  DateTime
+  createdAt        DateTime @default(now())
+}
+
+model AlignmentReport {
+  id           String      @id @default(uuid())
+  featureName  String
+  status       Boolean
+  createdAt    DateTime    @default(now())
+  violations   Violation[]
+}
+
+model Violation {
+  id            String          @id @default(uuid())
+  reportId      String
+  report        AlignmentReport @relation(fields: [reportId], references: [id])
+  principleName String
+  severity      String
+  rationale     String
+}
+
+// Application Models
+model User {
+  id               String        @id @default(uuid())
+  username         String        @unique
+  phone            String        @unique
+  password         String        
+  paymentPassword  String        
+  /** Optional email — used for administrator password reset. */
+  email            String?       @unique
+  passwordResetToken    String?
+  passwordResetExpires DateTime?
+  
+  // Auth & Roles
+  role             String        @default("user") // "user", "admin"
+  
+  // Financial & Controls
+  balance          Decimal       @default(0)
+  status           String        @default("Inactive") // Active, Inactive
+  membershipLevel  String        @default("New Comer") // New Comer, Evaluator, Active
+  winningAmount    Decimal       @default(0)
+  withdrawalMin    Decimal       @default(10)
+  withdrawalMax    Decimal       @default(10000)
+  
+  // Practice Account / Advanced Controls
+  availableDailyOrders   Int       @default(30)     // "Available for daily order"
+  withdrawalOrderReq     Int       @default(0)      // "Withdrawal needed to complete order"
+  matchingRangeMin       Int       @default(30)     // Matching range slider min (0-100)
+  matchingRangeMax       Int       @default(70)     // Matching range slider max (0-100)
+  allowRobOrder          Boolean   @default(true)   // "Whether to allow rob order"
+  allowWithdrawal        Boolean   @default(true)   // "Whether to allow withdrawal"
+  draws                  Int       @default(0)      // "Number of draws"
+  winningPercentage      Decimal   @default(0)      // "Winning amount" (0-100%)
+  credibility            Decimal   @default(100)    // "Credibility" score
+  negativeTriggerIndex     Int?                        // "Negative" trigger (e.g., trap on 5th order)
+  negativeTriggerProductId String?                     // Specific product for the trap
+  nextOrderProductId       String?                     // "Replace Next Order" product
+  dailyResetAt             DateTime?                   // Admin batch-reset anchor (not midnight)
+  /** Active 30-eval round id; new id when round completes or admin resets. */
+  evaluationBatchId      String?
+  /** Next evaluation slot in current round (1..dailyLimit). */
+  batchNextSlot            Int       @default(1)
+
+  
+  // Withdrawal Configuration
+  cryptoName       String?
+  cryptoWallet     String?
+  cryptoCurrency   String?       // e.g., USDT, USDC, BTC
+  cryptoNetwork    String?       // e.g., TRC20, ERC20
+  
+  // Referral System
+  referredById           String?
+  referredBy             User?     @relation("Referrals", fields: [referredById], references: [id])
+  referrals              User[]    @relation("Referrals")
+  invitationCode         String    @unique @default(cuid())
+  /** Admin-linked practice account: General tasks = 5% commission, Premium = 25% of price as reward. */
+  isTrainingAccount      Boolean   @default(false)
+
+  // Member Level Relation
+  membershipLevelId      String?
+  membershipLevelRef     MembershipLevel? @relation(fields: [membershipLevelId], references: [id])
+
+  // Audit timestamps
+  createdAt        DateTime      @default(now())
+  lastLoginAt      DateTime?     // "Last Login"
+  
+  // Advanced State
+  frozenBalance    Decimal       @default(0)   // "Froze Amount"
+  currentStage     Int           @default(1)   // "Current Stage"
+
+  
+  // Relations
+  transactions     Transaction[]
+  auditLogs        AuditLog[]
+  loginLogs        LoginLog[]
+  orders           Order[]
+  withdrawals      Withdrawal[]
+  cart             Cart?
+  
+  depositRequests  DepositRequest[]
+  sentMessages     ChatMessage[] @relation("SentMessages")
+  receivedMessages ChatMessage[] @relation("ReceivedMessages")
+  orderQueue       OrderQueueItem[]
+  /** Full product price held during Standard (General) evaluation until submit or cancel. */
+  evaluationHold   EvaluationHold?
+  memberPasswordResetRequests MemberPasswordResetRequest[]
+}
+
+/**
+ * Public forgot-password flow: member submits email, username, or phone; admin matches and resets password manually.
+ */
+model MemberPasswordResetRequest {
+  id                  String    @id @default(uuid())
+  /** What the member typed (email, username, or phone). */
+  submittedIdentifier String
+  status              String    @default("Pending")
+  userId              String?
+  user                User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt           DateTime  @default(now())
+  resolvedAt          DateTime?
+  resolvedById        String?
+
+  @@index([submittedIdentifier])
+  @@index([status])
+}
+
+/** Standard evaluation: product price temporarily deducted from balance until submit (then released + commission). */
+model EvaluationHold {
+  userId     String   @id
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId  String
+  heldAmount Decimal
+  createdAt  DateTime @default(now())
+}
+
+model Product {
+  id               String   @id @default(uuid())
+  name             String
+  description      String?
+  imageUrl         String?
+  price            Decimal
+  stock            Int
+  evaluationValue      Decimal  @default(0) // Legacy field — kept for reference
+  productType          String   @default("General") // General | Premium
+  premiumDeductPercent Decimal  @default(50)         // % of price deducted on Premium eval (e.g. 50 = 50%)
+  status               String   @default("Active")   // Active, Inactive
+  remarks          String?
+  createdAt        DateTime @default(now())
+  
+  // E-commerce extensions
+  categoryId       String?
+  category         Category? @relation(fields: [categoryId], references: [id])
+  images           String[]  @default([])
+  richDescription  String?
+  isFeatured       Boolean   @default(false)
+  
+  orders           Order[]
+  cartItems        CartItem[]
+  orderQueue       OrderQueueItem[]
+}
+
+// Ordered queue of products per user — admin sets which product appears at each position
+model OrderQueueItem {
+  id        String   @id @default(cuid())
+  userId    String
+  productId String
+  /** From start: 1 = first eval today. From end: -1 = last eval of day, -2 = second-to-last (within daily limit). */
+  position  Int
+  /** If set, commission = price * (this / 100). Otherwise membership / training / high-balance rules apply. */
+  commissionPercent Decimal?
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, position])
+}
+
+model Category {
+  id          String    @id @default(uuid())
+  name        String
+  slug        String    @unique
+  imageUrl    String?
+  status      String    @default("Active")
+  createdAt   DateTime  @default(now())
+  products    Product[]
+}
+
+model Banner {
+  id          String   @id @default(uuid())
+  title       String
+  imageUrl    String
+  link        String?
+  status      String   @default("Active")
+  position    Int      @default(0)
+  createdAt   DateTime @default(now())
+}
+
+model Cart {
+  id          String     @id @default(uuid())
+  userId      String     @unique
+  user        User       @relation(fields: [userId], references: [id])
+  items       CartItem[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+model CartItem {
+  id          String   @id @default(uuid())
+  cartId      String
+  cart        Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id])
+  quantity    Int      @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@unique([cartId, productId])
+}
+
+model Order {
+  id                 String   @id @default(uuid())
+  userId             String
+  user               User     @relation(fields: [userId], references: [id])
+  productId          String
+  product            Product  @relation(fields: [productId], references: [id])
+  commission         Decimal  // Calculated based on membership & product
+  status             String   @default("Pending") // Pending, Completed
+  /** Slot (1..30) within evaluationBatchId when order was created. */
+  evaluationSlot     Int?
+  evaluationBatchId  String?
+  createdAt          DateTime @default(now())
+  completedAt        DateTime?
+}
+
+model Withdrawal {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  amount      Decimal
+  status      String   @default("Pending") // Pending, Approved, Rejected
+  adminId     String?  // ID of admin who processed it
+  remarks     String?
+  createdAt   DateTime @default(now())
+  processedAt DateTime?
+}
+
+model Transaction {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  type      String   // Evaluation, Debit, Credit, Reward, Deduction, Withdrawal
+  amount    Decimal
+  remark    String
+  timestamp DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  adminId   String?
+  admin     User?    @relation(fields: [adminId], references: [id])
+  action    String
+  targetId  String?
+  details   String
+  timestamp DateTime @default(now())
+}
+model MembershipLevel {
+  id                    String   @id @default(uuid())
+  name                  String
+  isDefault             Boolean  @default(false)
+  commissionRate        Decimal  @default(0.005)
+  minimumBalance        Decimal  @default(0)
+  dailyOrderLimit       Int      @default(30)
+  dailyWithdrawalLimit  Int      @default(50)
+  minWithdrawalAmount   Decimal  @default(100)
+  maxWithdrawalAmount   Decimal  @default(1000000)
+  createdAt             DateTime @default(now())
+  
+  users                 User[]
+}
+
+model LoginLog {
+  id               String   @id @default(uuid())
+  userId           String?
+  user             User?    @relation(fields: [userId], references: [id])
+  username         String?
+  phone            String?
+  ipAddress        String?
+  country          String?
+  city             String?
+  regionName       String?
+  device           String?  // desktop/mobile
+  os               String?
+  browser          String?
+  domain           String?
+  previousToken    String?  // "Previous Login" in Screenshot
+  newToken         String?  // "New Login" in Screenshot
+  type             String   @default("Login") // Login, System
+  timestamp        DateTime @default(now())
+}
+
+model DepositRequest {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount    Decimal
+  status    String   @default("Pending") // Pending, Completed, Rejected
+  timestamp DateTime @default(now())
+}
+
+model ChatMessage {
+  id         String   @id @default(uuid())
+  senderId   String
+  receiverId String
+  content    String
+  /** "text" | "image" — image messages store Cloudinary URL in imageUrl */
+  messageType String  @default("text")
+  imageUrl   String?
+  isRead     Boolean  @default(false)
+  timestamp  DateTime @default(now())
+
+  sender     User     @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver   User     @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+}
