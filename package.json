@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build",
-    "vercel-build": "npm run db:patch-all && prisma migrate deploy && next build",
+    "vercel-build": "prisma migrate deploy && next build",
     "db:patch-all": "prisma db execute --file prisma/sql/add_user_email_password_reset.sql && prisma db execute --file prisma/sql/add_systemconfig_normal_price_range.sql && prisma db execute --file prisma/sql/add_systemconfig_high_balance_general_max.sql && prisma db execute --file prisma/sql/add_evaluation_hold.sql && prisma db execute --file prisma/sql/add_member_password_reset_request.sql && prisma db execute --file prisma/sql/add_chat_message_image.sql && prisma db execute --file prisma/sql/set_normal_min_product_price_50.sql && prisma db execute --file prisma/sql/add_evaluation_batch.sql",
     "start": "next start",
     "lint": "next lint",
