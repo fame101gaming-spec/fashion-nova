@@ -1,25 +1,19 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useActionState, useEffect } from 'react';
 import { loginAction } from '@/lib/actions/auth';
 import { LogIn, MessageCircle } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 
 export default function LoginPage() {
-  const [error, setError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [state, formAction, isLoading] = useActionState(loginAction, null);
 
-  const handleSubmit = async (formData: FormData) => {
-    setIsLoading(true);
-    setError(null);
-    const result = await loginAction(formData);
-    if (result?.error) {
-      setError(result.error);
-      toast.error(result.error);
-      setIsLoading(false);
+  useEffect(() => {
+    if (state?.error) {
+      toast.error(state.error);
     }
-  };
+  }, [state]);
 
   return (
     <div className="min-h-screen bg-white flex flex-col md:flex-row">
@@ -51,21 +45,21 @@ export default function LoginPage() {
             <p className="text-zinc-500 font-medium">Enter your details to access your account</p>
           </div>
 
-          {error && (
+          {state?.error && (
             <div className="mb-6 p-4 bg-red-50 border-l-4 border-red-500 text-red-700 text-sm font-bold uppercase tracking-wide">
-              {error}
+              {state.error}
             </div>
           )}
 
-          <form action={handleSubmit} className="space-y-6">
+          <form action={formAction} className="space-y-6">
             <div>
-              <label className="block text-xs font-bold uppercase tracking-widest text-zinc-400 mb-2">Phone Number or Username</label>
+              <label className="block text-xs font-bold uppercase tracking-widest text-zinc-400 mb-2">Phone, Username, or Email</label>
               <input 
                 name="phone" 
                 type="text" 
                 required 
                 className="w-full border-b-2 border-zinc-200 p-3 text-black focus:outline-none focus:border-black transition-colors bg-transparent placeholder:text-zinc-300"
-                placeholder="+1 (555) 000-0000 or username"
+                placeholder="username, email, or phone"
               />
             </div>
 

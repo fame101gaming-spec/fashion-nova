@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 
 async function verifyAdmin() {
   const user = await prisma.user.findUnique({
-    where: { username: 'tester999' }
+    where: { username: 'hassan@gmail.com' }
   });
   
   if (user) {
@@ -13,8 +13,8 @@ async function verifyAdmin() {
     console.log('Phone:', user.phone);
     
     // Check if we can verify a known password
-    const isMatched = await bcrypt.compare('Admin@123', user.password);
-    console.log('Password "Admin@123" matches:', isMatched);
+    const isMatched = await bcrypt.compare('Google1234@', user.password);
+    console.log('Password "Google1234@" matches:', isMatched);
   } else {
     console.log('❌ Admin user NOT found in the database.');
   }
