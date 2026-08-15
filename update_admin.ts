@@ -2,7 +2,7 @@ import prisma from './lib/prisma';
 
 async function main() {
   const user = await prisma.user.update({
-    where: { username: 'hassan@gmail.com' },
+    where: { username: 'tester999' },
     data: { role: 'admin' }
   });
   console.log(`Updated user ${user.username} to role: ${user.role}`);

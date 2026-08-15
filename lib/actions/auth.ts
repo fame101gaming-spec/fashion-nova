@@ -8,41 +8,20 @@ import crypto from 'crypto';
 import { Prisma } from '@prisma/client';
 import { GUEST_SUPPORT_COOKIE_NAME } from '@/lib/supportGuest';
 
-function cookieOptions() {
-  return {
-    path: '/',
-    httpOnly: true,
-    sameSite: 'lax' as const,
-    secure: process.env.NODE_ENV === 'production',
-    maxAge: 60 * 60 * 24 * 7,
-  };
-}
-
-export async function loginAction(
-  prevState: { error: string } | null,
-  formData?: FormData
-) {
-  const data = prevState instanceof FormData ? prevState : formData;
-  if (!(data instanceof FormData)) {
-    return { error: "Phone and Password are required" };
-  }
-
-  const identifier = String(data.get('phone') ?? '').trim();
-  const password = String(data.get('password') ?? '').trim();
+export async function loginAction(formData: FormData) {
+  const phone = formData.get('phone') as string;
+  const password = formData.get('password') as string;
   
-  if (!identifier || !password) {
+  if (!phone || !password) {
     return { error: "Phone and Password are required" };
   }
-
-  let loggedInRole: string | null = null;
 
   try {
     const user = await prisma.user.findFirst({
       where: {
         OR: [
-          { phone: identifier },
-          { username: { equals: identifier, mode: 'insensitive' } },
-          { email: { equals: identifier, mode: 'insensitive' } },
+          { phone: phone },
+          { username: phone } // Try treating the phone input as username too
         ]
       }
     });
@@ -67,14 +46,21 @@ export async function loginAction(
     }
 
     const cookieStore = await cookies();
-    const opts = cookieOptions();
     
-    cookieStore.set('session', user.id, opts);
-    cookieStore.set('role', user.role === 'admin' ? 'admin' : 'user', opts);
+    // Set the session ID
+    cookieStore.set('session', user.id, { path: '/' });
+    
+    if (user.role === 'admin') {
+      cookieStore.set('role', 'admin', { path: '/' });
+      cookieStore.set('admin_session', 'v2', { path: '/' });
+    } else {
+      cookieStore.set('role', 'user', { path: '/' });
+      cookieStore.delete('admin_session');
+    }
+
     cookieStore.delete(GUEST_SUPPORT_COOKIE_NAME);
 
-    loggedInRole = user.role;
-
+    // --- Create Login/System Log ---
     try {
       const reqHeaders = await headers();
       const ipAddress = reqHeaders.get('x-forwarded-for') || reqHeaders.get('x-real-ip') || '127.0.0.1';
@@ -112,10 +98,15 @@ export async function loginAction(
     return { error: "An unexpected error occurred" };
   }
 
-  if (loggedInRole === 'admin') {
+  // Detect role and redirect
+  const userCheck = await prisma.user.findFirst({
+    where: { OR: [{ phone }, { username: phone }] }
+  });
+  if (userCheck?.role === 'admin') {
     redirect('/admin');
+  } else {
+    redirect('/dashboard');
   }
-  redirect('/dashboard');
 }
 
 export async function registerAction(formData: FormData) {
@@ -202,6 +193,7 @@ export async function logoutAction() {
   const cookieStore = await cookies();
   cookieStore.delete('role');
   cookieStore.delete('session');
+  cookieStore.delete('admin_session');
   cookieStore.delete(GUEST_SUPPORT_COOKIE_NAME);
   redirect('/login');
 }

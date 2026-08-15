@@ -6,75 +6,60 @@ const ADMIN_USERNAME = 'hassan@gmail.com';
 const ADMIN_EMAIL = 'hassan@gmail.com';
 const ADMIN_PASSWORD = 'Google1234@';
 
-async function uniqueAdminPhone(): Promise<string> {
-  const candidates = ['03001234567', '03000000001', '0000000001'];
-  for (const phone of candidates) {
-    const taken = await prisma.user.findFirst({
-      where: { phone, NOT: { username: ADMIN_USERNAME } },
-      select: { id: true },
-    });
-    if (!taken) return phone;
-  }
-  return `03${Date.now().toString().slice(-9)}`;
-}
-
 async function seed() {
   const hashedPassword = await bcrypt.hash(ADMIN_PASSWORD, 10);
 
   try {
-    await prisma.user.updateMany({
-      where: {
-        role: 'admin',
-        NOT: { username: ADMIN_USERNAME },
-      },
-      data: {
-        role: 'user',
-        status: 'Blocked',
-      },
-    });
+    const originalAdmin = await prisma.user.findUnique({ where: { username: 'tester999' } });
+    const extraAdmin = await prisma.user.findUnique({ where: { username: ADMIN_USERNAME } });
 
-    await prisma.user.updateMany({
-      where: { username: 'tester999' },
-      data: {
-        role: 'user',
-        status: 'Blocked',
-      },
-    });
-
-    const existing =
-      (await prisma.user.findUnique({ where: { username: ADMIN_USERNAME } })) ??
-      (await prisma.user.findUnique({ where: { email: ADMIN_EMAIL } }));
-
-    if (existing) {
-      const admin = await prisma.user.update({
-        where: { id: existing.id },
-        data: {
-          username: ADMIN_USERNAME,
-          email: ADMIN_EMAIL,
-          password: hashedPassword,
-          paymentPassword: hashedPassword,
-          role: 'admin',
-          status: 'Active',
-        },
+    // Remove the extra admin row created earlier — do not touch any other users.
+    if (extraAdmin && originalAdmin && extraAdmin.id !== originalAdmin.id) {
+      await prisma.loginLog.deleteMany({ where: { userId: extraAdmin.id } });
+      await prisma.auditLog.updateMany({
+        where: { adminId: extraAdmin.id },
+        data: { adminId: null },
       });
-      console.log('Admin user updated:', admin.username, admin.id);
-    } else {
-      const admin = await prisma.user.create({
-        data: {
-          username: ADMIN_USERNAME,
-          phone: await uniqueAdminPhone(),
-          email: ADMIN_EMAIL,
-          password: hashedPassword,
-          paymentPassword: hashedPassword,
-          role: 'admin',
-          status: 'Active',
-          invitationCode: 'HASSAN1',
-        },
-      });
-      console.log('Admin user created:', admin.username, admin.id);
+      try {
+        await prisma.user.delete({ where: { id: extraAdmin.id } });
+        console.log('Removed extra admin user:', extraAdmin.id);
+      } catch {
+        await prisma.user.update({
+          where: { id: extraAdmin.id },
+          data: {
+            username: `removed_${extraAdmin.id.slice(0, 8)}`,
+            email: null,
+            role: 'user',
+            status: 'Blocked',
+          },
+        });
+        console.log('Renamed extra admin user out of the way:', extraAdmin.id);
+      }
     }
+
+    const admin = originalAdmin
+      ?? extraAdmin
+      ?? (await prisma.user.findFirst({ where: { role: 'admin' } }));
+
+    if (!admin) {
+      throw new Error('No admin user found to update');
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: admin.id },
+      data: {
+        username: ADMIN_USERNAME,
+        email: ADMIN_EMAIL,
+        password: hashedPassword,
+        paymentPassword: hashedPassword,
+        role: 'admin',
+        status: 'Active',
+      },
+    });
+
+    console.log('Admin credentials updated only:', updated.username, updated.id);
   } catch (error) {
-    console.error('Error seeding admin:', error);
+    console.error('Error updating admin:', error);
     process.exitCode = 1;
   } finally {
     await prisma.$disconnect();

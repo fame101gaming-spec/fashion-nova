@@ -1,23 +1,32 @@
+import 'dotenv/config';
 import prisma from './lib/prisma';
 import bcrypt from 'bcryptjs';
 
-async function verifyAdmin() {
-  const user = await prisma.user.findUnique({
-    where: { username: 'hassan@gmail.com' }
+async function main() {
+  const admin = await prisma.user.findUnique({ where: { username: 'hassan@gmail.com' } });
+  const tester = await prisma.user.findUnique({ where: { username: 'tester999' } });
+  const admins = await prisma.user.findMany({
+    where: { role: 'admin' },
+    select: { username: true, role: true, status: true },
   });
-  
-  if (user) {
-    console.log('✅ Admin user found:');
-    console.log('Username:', user.username);
-    console.log('Role:', user.role);
-    console.log('Phone:', user.phone);
-    
-    // Check if we can verify a known password
-    const isMatched = await bcrypt.compare('Google1234@', user.password);
-    console.log('Password "Google1234@" matches:', isMatched);
-  } else {
-    console.log('❌ Admin user NOT found in the database.');
-  }
+  console.log({
+    hassan: admin && {
+      username: admin.username,
+      email: admin.email,
+      role: admin.role,
+      status: admin.status,
+      passwordOk: await bcrypt.compare('Google1234@', admin.password),
+    },
+    tester999: tester,
+    admins,
+  });
 }
 
-verifyAdmin().finally(() => process.exit());
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

@@ -1,6 +1,4 @@
-Admin user create kiya hay.
+Admin user update kiya hay.
 Username: hassan@gmail.com
 Password: Google1234@
 Role: admin
-
-Purana admin (tester999) band / Blocked hay.

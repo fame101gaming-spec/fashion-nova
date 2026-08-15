@@ -12,9 +12,15 @@ export function proxy(request: NextRequest) {
     }
 
     const userRole = request.cookies.get('role')?.value;
+    const adminSession = request.cookies.get('admin_session')?.value;
 
-    if (userRole !== 'admin') {
-      return NextResponse.redirect(new URL('/login', request.url));
+    if (userRole !== 'admin' || adminSession !== 'v2') {
+      const login = new URL('/login', request.url);
+      const res = NextResponse.redirect(login);
+      res.cookies.delete('role');
+      res.cookies.delete('session');
+      res.cookies.delete('admin_session');
+      return res;
     }
   }
 
